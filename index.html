@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>พยากรณ์อากาศส่วนตัว - ต.นราภิรมย์ อ.บางเลน จ.นครปฐม</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Kanit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    body {
+      font-family: 'Kanit', sans-serif;
+      transition: background 0.8s ease, color 0.5s ease;
+    }
+
+    /* พื้นหลังตามสภาพอากาศและช่วงเวลา */
+    .theme-clear-day {
+      background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 45%, #7dd3fc 100%);
+      color: #0f172a;
+    }
+    .theme-cloudy-day {
+      background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 50%, #cbd5e1 100%);
+      color: #0f172a;
+    }
+    .theme-rain-day {
+      background: linear-gradient(135deg, #cbd5e1 0%, #94a3b8 50%, #64748b 100%);
+      color: #f8fafc;
+    }
+    .theme-night {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #334155 100%);
+      color: #f8fafc;
+    }
+
+    /* Glassmorphism Card */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+    }
+
+    .theme-night .glass-card,
+    .theme-rain-day .glass-card {
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+    }
+
+    .theme-night .sub-text,
+    .theme-rain-day .sub-text {
+      color: #cbd5e1;
+    }
+
+    /* ซ่อน Scrollbar แนวนอนแต่ยังเลื่อนได้ */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* ปรับแต่ง Leaflet Map */
+    #thailandMap {
+      height: 360px;
+      width: 100%;
+      border-radius: 1.25rem;
+      z-index: 1;
+    }
+    @media (min-width: 640px) {
+      #thailandMap {
+        height: 520px;
+      }
+    }
+
+    /* ป้ายตัวเลขอุณหภูมิบนแผนที่ */
+    .temp-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Kanit', sans-serif;
+      font-weight: 600;
+      font-size: 12px;
+      color: #ffffff;
+      border-radius: 9999px;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+      transition: transform 0.2s ease;
+      cursor: pointer;
+    }
+    .temp-badge:hover {
+      transform: scale(1.18);
+      z-index: 999 !important;
+    }
+    .temp-badge-highlight {
+      border: 2.5px solid #fde047;
+      box-shadow: 0 0 0 4px rgba(253, 224, 71, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Leaflet Popup Styling */
+    .leaflet-popup-content-wrapper {
+      font-family: 'Kanit', sans-serif;
+      border-radius: 1rem;
+      padding: 2px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.2);
+    }
+    .leaflet-popup-content {
+      margin: 10px 14px;
+    }
+  </style>
+</head>
+<body class="theme-clear-day min-h-screen antialiased pb-12">
+
+  <!-- Container หลัก -->
+  <div class="max-w-4xl mx-auto px-4 pt-5 sm:pt-8 space-y-5">
+
+    <!-- 1. ส่วนหัว (Header) -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3.5">
+        <div class="p-3 rounded-2xl bg-sky-500 text-white shadow-lg shrink-0">
+          <i data-lucide="cloud-sun" class="w-6 h-6 sm:w-7 sm:h-7"></i>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight leading-tight">
+            ต.นราภิรมย์ อ.บางเลน จ.นครปฐม
+          </h1>
+          <p id="lastUpdated" class="text-xs sm:text-sm opacity-75 sub-text flex items-center gap-1.5 mt-0.5">
+            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+            <span>กำลังเตรียมข้อมูล...</span>
+          </p>
+        </div>
+      </div>
+
+      <button id="refreshBtn" title="รีเฟรชข้อมูลทั้งหมด" class="glass-card self-start sm:self-auto px-4 py-2.5 rounded-2xl hover:scale-[1.03] active:scale-95 transition-all flex items-center gap-2 text-sm font-medium cursor-pointer">
+        <i id="refreshIcon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+        <span>รีเฟรชข้อมูล</span>
+      </button>
+    </header>
+
+    <!-- Loading Indicator สำหรับข้อมูลหลัก -->
+    <div id="loadingState" class="glass-card rounded-3xl p-12 flex flex-col items-center justify-center text-center gap-4">
+      <div class="w-12 h-12 border-4 border-sky-200 border-t-sky-500 rounded-full animate-spin"></div>
+      <div>
+        <p class="font-semibold text-lg">กำลังดึงข้อมูลสภาพอากาศล่าสุด...</p>
+        <p class="text-sm opacity-70 sub-text">เชื่อมต่อ Open-Meteo API แบบเรียลไทม์</p>
+      </div>
+    </div>
+
+    <!-- Error State สำหรับข้อมูลหลัก -->
+    <div id="errorState" class="hidden glass-card rounded-3xl p-8 text-center border-red-400/50">
+      <i data-lucide="wifi-off" class="w-12 h-12 text-red-500 mx-auto mb-3"></i>
+      <h2 class="text-lg font-semibold mb-1">ไม่สามารถโหลดข้อมูลสภาพอากาศได้</h2>
+      <p id="errorMessage" class="text-sm opacity-80 mb-4 sub-text">กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่อีกครั้ง</p>
+      <button onclick="refreshAll()" class="px-5 py-2.5 bg-sky-500 text-white rounded-2xl font-medium hover:bg-sky-600 transition-colors cursor-pointer">
+        ลองใหม่อีกครั้ง
+      </button>
+    </div>
+
+    <!-- Main Weather Content -->
+    <main id="weatherContent" class="hidden space-y-5">
+
+      <!-- 2. การ์ดสภาพอากาศปัจจุบัน -->
+      <section class="glass-card rounded-3xl p-6 sm:p-8">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <!-- ซ้าย: ไอคอนและอุณหภูมิหลัก -->
+          <div class="flex items-center gap-5">
+            <div id="currentIcon" class="w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center rounded-3xl bg-sky-500/15 shrink-0">
+              <!-- แทรกไอคอนด้วย JS -->
+            </div>
+            <div>
+              <div class="flex items-start">
+                <span id="currentTemp" class="text-6xl sm:text-7xl font-bold tracking-tight leading-none">--</span>
+                <span class="text-2xl sm:text-3xl font-medium mt-1 opacity-80">°C</span>
+              </div>
+              <p id="currentCondition" class="text-lg sm:text-xl font-medium mt-1">-</p>
+              <p class="text-xs sm:text-sm opacity-70 sub-text">พิกัด 13.972°N, 100.244°E</p>
+            </div>
+          </div>
+
+          <!-- ขวา: รายละเอียดสภาพอากาศย่อย 4 ช่อง -->
+          <div class="grid grid-cols-2 gap-3 w-full md:w-auto md:min-w-[300px]">
+            <div class="rounded-2xl bg-black/5 dark:bg-white/10 p-3.5 flex items-center gap-3">
+              <div class="p-2 rounded-xl bg-orange-500/15 text-orange-500 shrink-0">
+                <i data-lucide="thermometer" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <p class="text-[11px] opacity-70 sub-text">ความรู้สึกจริง</p>
+                <p id="feelsLike" class="text-base font-semibold">--°C</p>
+              </div>
+            </div>
+
+            <div class="rounded-2xl bg-black/5 dark:bg-white/10 p-3.5 flex items-center gap-3">
+              <div class="p-2 rounded-xl bg-sky-500/15 text-sky-500 shrink-0">
+                <i data-lucide="droplets" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <p class="text-[11px] opacity-70 sub-text">ความชื้นสัมพัทธ์</p>
+                <p id="humidity" class="text-base font-semibold">--%</p>
+              </div>
+            </div>
+
+            <div class="rounded-2xl bg-black/5 dark:bg-white/10 p-3.5 flex items-center gap-3">
+              <div class="p-2 rounded-xl bg-teal-500/15 text-teal-500 shrink-0">
+                <i data-lucide="wind" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <p class="text-[11px] opacity-70 sub-text">ความเร็วลม</p>
+                <p id="windSpeed" class="text-base font-semibold">-- km/h</p>
+              </div>
+            </div>
+
+            <div class="rounded-2xl bg-black/5 dark:bg-white/10 p-3.5 flex items-center gap-3">
+              <div class="p-2 rounded-xl bg-blue-500/15 text-blue-500 shrink-0">
+                <i data-lucide="cloud-rain" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <p class="text-[11px] opacity-70 sub-text">โอกาสฝนตก</p>
+                <p id="rainProbNow" class="text-base font-semibold">--%</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. แผนที่ประเทศไทยแบบอินเทอร์แอคทีฟ -->
+      <section class="glass-card rounded-3xl p-4 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-semibold flex items-center gap-2">
+              <i data-lucide="map" class="w-5 h-5 text-sky-500"></i>
+              แผนที่สภาพอากาศประเทศไทย
+            </h2>
+            <p id="mapSubtitle" class="text-xs opacity-70 sub-text mt-0.5">คลิกที่จุดเมืองเพื่อดูอุณหภูมิ ความชื้น และความเร็วลม</p>
+          </div>
+
+          <!-- ปุ่มสลับโหมด 2 โหมด -->
+          <div class="grid grid-cols-2 sm:inline-flex rounded-2xl p-1 bg-black/10 dark:bg-white/10 w-full sm:w-auto gap-1 sm:gap-0">
+            <button id="btnModeTemp" onclick="switchMapMode('temp')" class="justify-center px-3.5 py-2.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-all bg-sky-500 text-white shadow cursor-pointer">
+              <i data-lucide="thermometer-sun" class="w-4 h-4"></i>
+              <span>อุณหภูมิทั่วไทย</span>
+            </button>
+            <button id="btnModeRadar" onclick="switchMapMode('radar')" class="justify-center px-3.5 py-2.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-all opacity-80 hover:opacity-100 cursor-pointer">
+              <i data-lucide="cloud-lightning" class="w-4 h-4"></i>
+              <span>เรดาร์เมฆฝน</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- กล่องแจ้งสถานะ Loading / Error ของแผนที่ -->
+        <div id="mapStatusBanner" class="hidden rounded-2xl px-4 py-2.5 text-xs sm:text-sm flex items-center gap-2.5 bg-sky-500/15 text-sky-700 dark:text-sky-200">
+          <div id="mapStatusSpinner" class="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin shrink-0"></div>
+          <span id="mapStatusText">กำลังโหลดข้อมูลแผนที่...</span>
+        </div>
+
+        <!-- ตัวแผนที่ Leaflet -->
+        <div class="relative rounded-2xl overflow-hidden shadow-inner border border-black/10">
+          <div id="thailandMap"></div>
+        </div>
+
+        <!-- Legend สำหรับโหมดอุณหภูมิ -->
+        <div id="tempLegend" class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+          <span class="font-medium opacity-80 sub-text">ระดับอุณหภูมิ (°C):</span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#3b82f6]"></span> &lt; 22°</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#10b981]"></span> 22–26°</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#eab308]"></span> 27–31°</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#f97316]"></span> 32–35°</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#ef4444]"></span> ≥ 36°</span>
+          </div>
+        </div>
+
+        <!-- แผงควบคุมสำหรับโหมดเรดาร์เมฆฝน (RainViewer) -->
+        <div id="radarControls" class="hidden rounded-2xl bg-black/5 dark:bg-white/10 p-3.5 sm:p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <button id="radarPrevBtn" onclick="stepRadar(-1)" title="ย้อนกลับ 1 เฟรม" class="p-2 rounded-xl bg-white/80 dark:bg-slate-700 hover:scale-105 active:scale-95 transition-all text-slate-800 dark:text-white shadow-sm cursor-pointer">
+                <i data-lucide="skip-back" class="w-4 h-4"></i>
+              </button>
+              <button id="radarPlayBtn" onclick="toggleRadarPlay()" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-medium text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all cursor-pointer">
+                <i id="radarPlayIcon" data-lucide="play" class="w-4 h-4"></i>
+                <span id="radarPlayLabel">เล่น</span>
+              </button>
+              <button id="radarNextBtn" onclick="stepRadar(1)" title="ถัดไป 1 เฟรม" class="p-2 rounded-xl bg-white/80 dark:bg-slate-700 hover:scale-105 active:scale-95 transition-all text-slate-800 dark:text-white shadow-sm cursor-pointer">
+                <i data-lucide="skip-forward" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <div class="text-right">
+              <span id="radarFrameType" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-700 dark:text-sky-200 mr-1.5">-</span>
+              <span id="radarTimeLabel" class="text-sm font-semibold">--:-- น.</span>
+            </div>
+          </div>
+
+          <input id="radarSlider" type="range" min="0" max="0" value="0" class="w-full accent-sky-500 cursor-pointer" />
+
+          <div class="flex items-center justify-between text-[11px] opacity-70 sub-text">
+            <span>ข้อมูลภาพเรดาร์ย้อนหลังและคาดการณ์จาก RainViewer API</span>
+            <span id="radarFrameCount">0 / 0</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. พยากรณ์อากาศรายชั่วโมง (24 ชั่วโมงข้างหน้า) -->
+      <section class="glass-card rounded-3xl p-5 sm:p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base sm:text-lg font-semibold flex items-center gap-2">
+            <i data-lucide="clock" class="w-5 h-5 text-sky-500"></i>
+            พยากรณ์รายชั่วโมง (24 ชั่วโมงข้างหน้า)
+          </h2>
+          <span class="text-xs opacity-60 sub-text">เลื่อนดูด้านข้าง →</span>
+        </div>
+
+        <div id="hourlyContainer" class="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+          <!-- เติมข้อมูลด้วย JS -->
+        </div>
+      </section>
+
+      <!-- 5. พยากรณ์อากาศล่วงหน้า 7 วัน -->
+      <section class="glass-card rounded-3xl p-5 sm:p-6">
+        <h2 class="text-base sm:text-lg font-semibold flex items-center gap-2 mb-4">
+          <i data-lucide="calendar-days" class="w-5 h-5 text-sky-500"></i>
+          พยากรณ์ล่วงหน้า 7 วัน
+        </h2>
+
+        <div id="dailyContainer" class="divide-y divide-slate-400/20">
+          <!-- เติมข้อมูลด้วย JS -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="text-center text-xs opacity-65 pt-2 sub-text">
+      ข้อมูลสภาพอากาศจาก Open-Meteo API และเรดาร์เมฆฝนจาก RainViewer API
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. ค่าคงที่และรายชื่อเมืองสำคัญทั่วไทย (20 จุด)
+    // =========================================================================
+    const HOME_LOCATION = {
+      name: 'ต.นราภิรมย์ อ.บางเลน',
+      lat: 13.972,
+      lon: 100.244
+    };
+
+    const THAI_CITIES = [
+      { name: 'เชียงใหม่', lat: 18.788, lon: 98.985 },
+      { name: 'เชียงราย', lat: 19.910, lon: 99.840 },
+      { name: 'น่าน', lat: 18.775, lon: 100.773 },
+      { name: 'ขอนแก่น', lat: 16.432, lon: 102.823 },
+      { name: 'อุดรธานี', lat: 17.413, lon: 102.787 },
+      { name: 'อุบลราชธานี', lat: 15.228, lon: 104.856 },
+      { name: 'นครราชสีมา', lat: 14.979, lon: 102.097 },
+      { name: 'นครสวรรค์', lat: 15.703, lon: 100.137 },
+      { name: 'พิษณุโลก', lat: 16.821, lon: 100.265 },
+      { name: 'กรุงเทพฯ', lat: 13.756, lon: 100.501 },
+      { name: 'นราภิรมย์/บางเลน', lat: 13.972, lon: 100.244, highlight: true },
+      { name: 'ราชบุรี', lat: 13.528, lon: 99.813 },
+      { name: 'บางพลี', lat: 13.607, lon: 100.701 },
+      { name: 'ชลบุรี', lat: 13.361, lon: 100.984 },
+      { name: 'ระยอง', lat: 12.681, lon: 101.281 },
+      { name: 'จันทบุรี', lat: 12.611, lon: 102.103 },
+      { name: 'หัวหิน', lat: 12.568, lon: 99.957 },
+      { name: 'สุราษฎร์ธานี', lat: 9.138, lon: 99.321 },
+      { name: 'ภูเก็ต', lat: 7.880, lon: 98.392 },
+      { name: 'หาดใหญ่', lat: 7.008, lon: 100.474 }
+    ];
+
+    // ตัวแปรสถานะของแผนที่
+    let map = null;
+    let currentMapMode = 'temp'; // 'temp' | 'radar'
+    let tempLayerGroup = null;
+    let tileLayerLight = null;
+    let tileLayerDark = null;
+
+    // ตัวแปรสถานะของ RainViewer Radar
+    let radarFrames = [];
+    let radarHost = '';
+    let radarTileLayers = {};
+    let currentRadarIndex = 0;
+    let radarTimer = null;
+    let isRadarPlaying = false;
+
+    // =========================================================================
+    // 2. ฟังก์ชันช่วย (WMO Code, สีอุณหภูมิ, ธีม)
+    // =========================================================================
+    function getWeatherInfo(code, isDay = 1) {
+      const weatherMap = {
+        0:  { text: 'ท้องฟ้าแจ่มใส', icon: isDay ? 'sun' : 'moon', color: isDay ? 'text-amber-500' : 'text-indigo-300', group: 'clear' },
+        1:  { text: 'แจ่มใสเป็นส่วนใหญ่', icon: isDay ? 'sun' : 'moon', color: isDay ? 'text-amber-400' : 'text-indigo-300', group: 'clear' },
+        2:  { text: 'มีเมฆบางส่วน', icon: isDay ? 'cloud-sun' : 'cloud-moon', color: 'text-sky-500', group: 'cloudy' },
+        3:  { text: 'มีเมฆมาก', icon: 'cloud', color: 'text-slate-500', group: 'cloudy' },
+        45: { text: 'มีหมอก', icon: 'cloud-fog', color: 'text-slate-400', group: 'cloudy' },
+        48: { text: 'มีหมอกหนา', icon: 'cloud-fog', color: 'text-slate-400', group: 'cloudy' },
+        51: { text: 'ฝนปรอยๆ เบาบาง', icon: 'cloud-drizzle', color: 'text-sky-400', group: 'rain' },
+        53: { text: 'ฝนปรอยๆ ปานกลาง', icon: 'cloud-drizzle', color: 'text-sky-500', group: 'rain' },
+        55: { text: 'ฝนปรอยๆ หนาแน่น', icon: 'cloud-drizzle', color: 'text-blue-500', group: 'rain' },
+        61: { text: 'ฝนตกเล็กน้อย', icon: 'cloud-rain', color: 'text-blue-500', group: 'rain' },
+        63: { text: 'ฝนตกปานกลาง', icon: 'cloud-rain', color: 'text-blue-600', group: 'rain' },
+        65: { text: 'ฝนตกหนัก', icon: 'cloud-rain-wind', color: 'text-indigo-600', group: 'rain' },
+        80: { text: 'ฝนฟ้าคะนองเป็นแห่งๆ', icon: 'cloud-rain', color: 'text-blue-500', group: 'rain' },
+        81: { text: 'ฝนตกซู่ปานกลาง', icon: 'cloud-rain-wind', color: 'text-blue-600', group: 'rain' },
+        82: { text: 'ฝนตกซู่หนักมาก', icon: 'cloud-rain-wind', color: 'text-indigo-700', group: 'rain' },
+        95: { text: 'พายุฝนฟ้าคะนอง', icon: 'cloud-lightning', color: 'text-amber-500', group: 'rain' },
+        96: { text: 'พายุฝนฟ้าคะนอง/ลูกเห็บ', icon: 'cloud-lightning', color: 'text-amber-600', group: 'rain' },
+        99: { text: 'พายุฝนฟ้าคะนองรุนแรง', icon: 'cloud-lightning', color: 'text-red-500', group: 'rain' }
+      };
+      return weatherMap[code] || { text: 'สภาพอากาศเปลี่ยนแปลง', icon: 'cloud', color: 'text-slate-500', group: 'cloudy' };
+    }
+
+    function getTempColor(temp) {
+      if (temp < 22) return '#3b82f6'; // ฟ้า
+      if (temp < 27) return '#10b981'; // เขียว
+      if (temp < 32) return '#eab308'; // เหลือง
+      if (temp < 36) return '#f97316'; // ส้ม
+      return '#ef4444';                // แดง
+    }
+
+    function applyTheme(group, isDay) {
+      const body = document.body;
+      body.classList.remove('theme-clear-day', 'theme-cloudy-day', 'theme-rain-day', 'theme-night');
+      if (!isDay) body.classList.add('theme-night');
+      else if (group === 'rain') body.classList.add('theme-rain-day');
+      else if (group === 'cloudy') body.classList.add('theme-cloudy-day');
+      else body.classList.add('theme-clear-day');
+    }
+
+    function setMapStatus(text, isLoading = false, isError = false) {
+      const banner = document.getElementById('mapStatusBanner');
+      const spinner = document.getElementById('mapStatusSpinner');
+      const textEl = document.getElementById('mapStatusText');
+
+      if (!text) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      banner.classList.remove('hidden');
+      textEl.textContent = text;
+      spinner.classList.toggle('hidden', !isLoading);
+
+      if (isError) {
+        banner.className = 'rounded-2xl px-4 py-2.5 text-xs sm:text-sm flex items-center gap-2.5 bg-red-500/15 text-red-700 dark:text-red-200';
+      } else {
+        banner.className = 'rounded-2xl px-4 py-2.5 text-xs sm:text-sm flex items-center gap-2.5 bg-sky-500/15 text-sky-700 dark:text-sky-200';
+      }
+    }
+
+    // =========================================================================
+    // 3. เริ่มต้นสร้างแผนที่ Leaflet.js
+    // =========================================================================
+    function initMap() {
+      if (map) {
+        map.invalidateSize();
+        return;
+      }
+
+      map = L.map('thailandMap', {
+        center: [13.0, 101.0],
+        zoom: 6,
+        minZoom: 5,
+        maxZoom: 12,
+        zoomControl: true
+      });
+
+      // ใช้ OpenStreetMap มาตรฐาน (ฟรี 100% ไม่ต้องใช้ API Key)
+      // ใช้แผนที่ Esri World Street Map (ฟรี ไม่ต้องใช้ API Key และไม่ติดบล็อก Referer)
+      tileLayerLight = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 18
+      });
+
+      // โหมดมืดแท้สำหรับเรดาร์เมฆฝนจาก Esri Dark Gray Canvas
+      tileLayerDark = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 16
+      });
+
+      tileLayerLight.addTo(map);
+      tempLayerGroup = L.layerGroup().addTo(map);
+    }
+
+    // =========================================================================
+    // 4. โหมดอุณหภูมิทั่วไทย (Open-Meteo Batch Request)
+    // =========================================================================
+    async function loadThailandTemperatures() {
+      setMapStatus('กำลังดึงอุณหภูมิทั่วประเทศไทย 20 เมือง...', true);
+
+      const lats = THAI_CITIES.map(c => c.lat).join(',');
+      const lons = THAI_CITIES.map(c => c.lon).join(',');
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code,is_day&timezone=Asia%2FBangkok`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const dataList = await res.json();
+        const results = Array.isArray(dataList) ? dataList : [dataList];
+
+        tempLayerGroup.clearLayers();
+
+        results.forEach((item, idx) => {
+          const city = THAI_CITIES[idx];
+          if (!city || !item?.current) return;
+
+          const temp = Math.round(item.current.temperature_2m);
+          const hum = item.current.relative_humidity_2m;
+          const wind = Math.round(item.current.wind_speed_10m);
+          const wInfo = getWeatherInfo(item.current.weather_code, item.current.is_day);
+          const color = getTempColor(temp);
+
+          const iconHtml = `
+            <div class="temp-badge ${city.highlight ? 'temp-badge-highlight' : ''}" style="background:${color}; width:${city.highlight ? 40 : 34}px; height:${city.highlight ? 40 : 34}px;">
+              ${temp}°
+            </div>
+          `;
+
+          const customIcon = L.divIcon({
+            html: iconHtml,
+            className: '',
+            iconSize: city.highlight ? [40, 40] : [34, 34],
+            iconAnchor: city.highlight ? [20, 20] : [17, 17]
+          });
+
+          const marker = L.marker([city.lat, city.lon], {
+            icon: customIcon,
+            zIndexOffset: city.highlight ? 500 : 0
+          });
+
+          marker.bindPopup(`
+            <div class="min-w-[160px] text-slate-800">
+              <div class="font-semibold text-sm flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${color}"></span>
+                ${city.name}
+              </div>
+              <div class="text-xs text-slate-500 mt-0.5">${wInfo.text}</div>
+              <div class="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-slate-200 text-center text-xs">
+                <div>
+                  <div class="text-[10px] text-slate-400">อุณหภูมิ</div>
+                  <div class="font-bold text-slate-800">${temp}°C</div>
+                </div>
+                <div>
+                  <div class="text-[10px] text-slate-400">ความชื้น</div>
+                  <div class="font-semibold text-sky-600">${hum}%</div>
+                </div>
+                <div>
+                  <div class="text-[10px] text-slate-400">ลม</div>
+                  <div class="font-semibold text-teal-600">${wind} km/h</div>
+                </div>
+              </div>
+            </div>
+          `);
+
+          marker.addTo(tempLayerGroup);
+        });
+
+        setMapStatus('');
+      } catch (err) {
+        console.error('Batch weather error:', err);
+        setMapStatus('ไม่สามารถโหลดอุณหภูมิทั่วประเทศได้ชั่วคราว กรุณากดรีเฟรชใหม่อีกครั้ง', false, true);
+      }
+    }
+
+    // =========================================================================
+    // 5. โหมดเรดาร์เมฆฝน (RainViewer API)
+    // =========================================================================
+    async function loadRainViewerRadar() {
+      setMapStatus('กำลังโหลดภาพเรดาร์เมฆฝนจาก RainViewer...', true);
+
+      try {
+        const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        radarHost = data.host || 'https://tilecache.rainviewer.com';
+        const past = (data.radar?.past || []).map(f => ({ ...f, type: 'เรดาร์จริง' }));
+        const nowcast = (data.radar?.nowcast || []).map(f => ({ ...f, type: 'คาดการณ์' }));
+        radarFrames = [...past, ...nowcast];
+
+        if (radarFrames.length === 0) {
+          throw new Error('ไม่มีข้อมูลเฟรมเรดาร์');
+        }
+
+        // เคลียร์ layer เก่า
+        clearRadarLayers();
+
+        // เริ่มต้นที่เฟรมล่าสุดของข้อมูลจริง (past)
+        currentRadarIndex = Math.max(0, past.length - 1);
+
+        const slider = document.getElementById('radarSlider');
+        slider.min = 0;
+        slider.max = radarFrames.length - 1;
+        slider.value = currentRadarIndex;
+
+        showRadarFrame(currentRadarIndex);
+        setMapStatus('');
+      } catch (err) {
+        console.error('RainViewer error:', err);
+        setMapStatus('ไม่สามารถโหลดภาพเรดาร์เมฆฝนได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', false, true);
+      }
+    }
+
+    function clearRadarLayers() {
+      Object.values(radarTileLayers).forEach(layer => {
+        if (map && map.hasLayer(layer)) map.removeLayer(layer);
+      });
+      radarTileLayers = {};
+    }
+
+    function showRadarFrame(index) {
+      if (!radarFrames.length || !map) return;
+      const frame = radarFrames[index];
+      if (!frame) return;
+
+      // ซ่อนเฟรมอื่น
+      Object.entries(radarTileLayers).forEach(([idx, layer]) => {
+        if (Number(idx) !== index && map.hasLayer(layer)) {
+          layer.setOpacity(0);
+        }
+      });
+
+      // สร้าง layer ถ้ายังไม่มี
+      if (!radarTileLayers[index]) {
+        const tileUrl = `${radarHost}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+        radarTileLayers[index] = L.tileLayer(tileUrl, {
+          tileSize: 256,
+          opacity: 0.72,
+          zIndex: 10,
+          attribution: 'Radar &copy; RainViewer'
+        }).addTo(map);
+      } else {
+        radarTileLayers[index].setOpacity(0.72);
+      }
+
+      // อัปเดตเวลาและป้ายกำกับ
+      const dt = new Date(frame.time * 1000);
+      const timeStr = dt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+      document.getElementById('radarTimeLabel').textContent = `${timeStr} น.`;
+      document.getElementById('radarFrameType').textContent = frame.type;
+      document.getElementById('radarFrameCount').textContent = `${index + 1} / ${radarFrames.length}`;
+      document.getElementById('radarSlider').value = index;
+      currentRadarIndex = index;
+    }
+
+    function stepRadar(dir) {
+      if (!radarFrames.length) return;
+      let next = currentRadarIndex + dir;
+      if (next >= radarFrames.length) next = 0;
+      if (next < 0) next = radarFrames.length - 1;
+      showRadarFrame(next);
+    }
+
+    function toggleRadarPlay() {
+      if (!radarFrames.length) return;
+      if (isRadarPlaying) {
+        stopRadarPlay();
+      } else {
+        isRadarPlaying = true;
+        document.getElementById('radarPlayLabel').textContent = 'หยุด';
+        document.getElementById('radarPlayIcon').setAttribute('data-lucide', 'pause');
+        lucide.createIcons();
+        radarTimer = setInterval(() => stepRadar(1), 650);
+      }
+    }
+
+    function stopRadarPlay() {
+      isRadarPlaying = false;
+      if (radarTimer) {
+        clearInterval(radarTimer);
+        radarTimer = null;
+      }
+      document.getElementById('radarPlayLabel').textContent = 'เล่น';
+      document.getElementById('radarPlayIcon').setAttribute('data-lucide', 'play');
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 6. สลับโหมดแผนที่ (อุณหภูมิ <-> เรดาร์เมฆฝน)
+    // =========================================================================
+    function switchMapMode(mode) {
+      currentMapMode = mode;
+      const btnTemp = document.getElementById('btnModeTemp');
+      const btnRadar = document.getElementById('btnModeRadar');
+      const tempLegend = document.getElementById('tempLegend');
+      const radarControls = document.getElementById('radarControls');
+      const mapSubtitle = document.getElementById('mapSubtitle');
+
+      initMap();
+
+      if (mode === 'temp') {
+        stopRadarPlay();
+        clearRadarLayers();
+
+        if (map.hasLayer(tileLayerDark)) map.removeLayer(tileLayerDark);
+        if (!map.hasLayer(tileLayerLight)) tileLayerLight.addTo(map);
+        if (!map.hasLayer(tempLayerGroup)) tempLayerGroup.addTo(map);
+
+        btnTemp.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-all bg-sky-500 text-white shadow cursor-pointer';
+        btnRadar.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-all opacity-80 hover:opacity-100 cursor-pointer';
+
+        tempLegend.classList.remove('hidden');
+        radarControls.classList.add('hidden');
+        mapSubtitle.textContent = 'คลิกที่จุดเมืองเพื่อดูอุณหภูมิ ความชื้น และความเร็วลม';
+
+        loadThailandTemperatures();
+      } else {
+        if (map.hasLayer(tempLayerGroup)) map.removeLayer(tempLayerGroup);
+        if (map.hasLayer(tileLayerLight)) map.removeLayer(tileLayerLight);
+        if (!map.hasLayer(tileLayerDark)) tileLayerDark.addTo(map);
+
+        btnRadar.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-all bg-sky-500 text-white shadow cursor-pointer';
+        btnTemp.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-all opacity-80 hover:opacity-100 cursor-pointer';
+
+        tempLegend.classList.add('hidden');
+        radarControls.classList.remove('hidden');
+        mapSubtitle.textContent = 'กดปุ่มเล่นหรือเลื่อนแถบเวลาเพื่อไล่ดูการเคลื่อนตัวของเมฆฝน';
+
+        loadRainViewerRadar();
+      }
+    }
+
+    // =========================================================================
+    // 7. ดึงข้อมูลพยากรณ์อากาศหลัก (ต.นราภิรมย์ อ.บางเลน)
+    // =========================================================================
+    async function fetchHomeWeather() {
+      const loadingEl = document.getElementById('loadingState');
+      const contentEl = document.getElementById('weatherContent');
+      const errorEl = document.getElementById('errorState');
+
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${HOME_LOCATION.lat}&longitude=${HOME_LOCATION.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FBangkok&forecast_days=7`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+        const data = await res.json();
+
+        renderHomeWeather(data);
+
+        loadingEl.classList.add('hidden');
+        errorEl.classList.add('hidden');
+        contentEl.classList.remove('hidden');
+
+        // สร้างแผนที่หลังจากแสดง container แล้ว เพื่อให้ Leaflet คำนวณขนาดถูกต้อง
+        setTimeout(() => {
+          initMap();
+          if (currentMapMode === 'temp') loadThailandTemperatures();
+          else loadRainViewerRadar();
+        }, 120);
+      } catch (err) {
+        console.error('Home weather error:', err);
+        loadingEl.classList.add('hidden');
+        contentEl.classList.add('hidden');
+        errorEl.classList.remove('hidden');
+      } finally {
+        lucide.createIcons();
+      }
+    }
+
+    function renderHomeWeather(data) {
+      const current = data.current;
+      const hourly = data.hourly;
+      const daily = data.daily;
+
+      const info = getWeatherInfo(current.weather_code, current.is_day);
+      applyTheme(info.group, current.is_day);
+
+      const now = new Date();
+      document.getElementById('lastUpdated').innerHTML = `
+        <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+        <span>อัปเดตล่าสุด: ${now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.</span>
+      `;
+
+      // หา index ชั่วโมงปัจจุบัน
+      const currentHourISO = current.time.slice(0, 13);
+      let startIdx = hourly.time.findIndex(t => t.startsWith(currentHourISO));
+      if (startIdx === -1) startIdx = 0;
+
+      const rainProbCurrent = hourly.precipitation_probability[startIdx] ?? 0;
+
+      // การ์ดปัจจุบัน
+      document.getElementById('currentTemp').textContent = Math.round(current.temperature_2m);
+      document.getElementById('currentCondition').textContent = info.text;
+      document.getElementById('feelsLike').textContent = `${Math.round(current.apparent_temperature)}°C`;
+      document.getElementById('humidity').textContent = `${current.relative_humidity_2m}%`;
+      document.getElementById('windSpeed').textContent = `${Math.round(current.wind_speed_10m)} km/h`;
+      document.getElementById('rainProbNow').textContent = `${rainProbCurrent}%`;
+      document.getElementById('currentIcon').innerHTML = `<i data-lucide="${info.icon}" class="w-14 h-14 sm:w-16 sm:h-16 ${info.color}"></i>`;
+
+      // พยากรณ์รายชั่วโมง (24 ชม.)
+      const hourlyContainer = document.getElementById('hourlyContainer');
+      hourlyContainer.innerHTML = '';
+
+      for (let i = startIdx; i < Math.min(startIdx + 24, hourly.time.length); i++) {
+        const timeStr = hourly.time[i].slice(11, 16);
+        const label = i === startIdx ? 'ตอนนี้' : timeStr;
+        const temp = Math.round(hourly.temperature_2m[i]);
+        const prob = hourly.precipitation_probability[i] ?? 0;
+        const wInfo = getWeatherInfo(hourly.weather_code[i], hourly.is_day[i]);
+
+        const card = document.createElement('div');
+        card.className = `shrink-0 w-20 rounded-2xl p-3 flex flex-col items-center gap-1.5 text-center transition-all ${
+          i === startIdx
+            ? 'bg-sky-500 text-white shadow-md'
+            : 'bg-black/5 dark:bg-white/10'
+        }`;
+        card.innerHTML = `
+          <span class="text-xs font-medium ${i === startIdx ? 'text-white' : 'opacity-80'}">${label}</span>
+          <i data-lucide="${wInfo.icon}" class="w-6 h-6 ${i === startIdx ? 'text-white' : wInfo.color}"></i>
+          <span class="text-base font-semibold">${temp}°</span>
+          <span class="text-[11px] flex items-center gap-0.5 ${i === startIdx ? 'text-sky-100' : 'text-sky-600 dark:text-sky-300'} font-medium">
+            <i data-lucide="droplet" class="w-3 h-3"></i>${prob}%
+          </span>
+        `;
+        hourlyContainer.appendChild(card);
+      }
+
+      // พยากรณ์รายวัน 7 วัน พร้อมแถบสี Gradient อุณหภูมิต่ำสุด-สูงสุด
+      const dailyContainer = document.getElementById('dailyContainer');
+      dailyContainer.innerHTML = '';
+
+      const dayNames = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+      const globalMin = Math.min(...daily.temperature_2m_min);
+      const globalMax = Math.max(...daily.temperature_2m_max);
+      const range = Math.max(1, globalMax - globalMin);
+
+      for (let i = 0; i < daily.time.length; i++) {
+        const d = new Date(daily.time[i] + 'T00:00:00');
+        const dayLabel = i === 0 ? 'วันนี้' : `${dayNames[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`;
+        const wInfo = getWeatherInfo(daily.weather_code[i], 1);
+        const prob = daily.precipitation_probability_max[i] ?? 0;
+        const tMin = Math.round(daily.temperature_2m_min[i]);
+        const tMax = Math.round(daily.temperature_2m_max[i]);
+
+        const leftPercent = ((daily.temperature_2m_min[i] - globalMin) / range) * 100;
+        const widthPercent = Math.max(10, ((daily.temperature_2m_max[i] - daily.temperature_2m_min[i]) / range) * 100);
+
+        const row = document.createElement('div');
+        row.className = 'py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-2 gap-x-2 sm:gap-4 text-sm';
+        row.innerHTML = `
+          <div class="flex items-center justify-between w-full sm:w-auto sm:justify-start gap-2 sm:gap-4">
+            <div class="w-20 sm:w-24 font-medium shrink-0">${dayLabel}</div>
+            <div class="flex items-center gap-2 flex-1 sm:w-44 sm:flex-none min-w-0">
+              <i data-lucide="${wInfo.icon}" class="w-5 h-5 ${wInfo.color} shrink-0"></i>
+              <span class="truncate text-xs sm:text-sm opacity-85 sub-text">${wInfo.text}</span>
+            </div>
+            <div class="w-12 text-right text-xs font-medium text-sky-600 dark:text-sky-300 shrink-0">
+              ${prob > 0 ? `<span class="inline-flex items-center gap-0.5"><i data-lucide="droplet" class="w-3 h-3"></i>${prob}%</span>` : '<span class="opacity-40">-</span>'}
+            </div>
+          </div>
+          <div class="w-full sm:flex-1 flex items-center gap-2 sm:min-w-[110px]">
+            <span class="w-7 text-right text-xs sm:text-sm opacity-65 font-medium">${tMin}°</span>
+            <div class="relative flex-1 h-2 rounded-full bg-slate-300/60 dark:bg-slate-600/60 overflow-hidden">
+              <div class="absolute top-0 h-full rounded-full" style="left:${leftPercent}%; width:${widthPercent}%; background: linear-gradient(90deg, #38bdf8 0%, #facc15 55%, #f97316 100%);"></div>
+            </div>
+            <span class="w-7 text-left text-xs sm:text-sm font-semibold">${tMax}°</span>
+          </div>
+        `;
+        dailyContainer.appendChild(row);
+      }
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 8. รีเฟรชและ Event Listeners
+    // =========================================================================
+    async function refreshAll() {
+      const icon = document.getElementById('refreshIcon');
+      icon.classList.add('animate-spin');
+      await fetchHomeWeather();
+      icon.classList.remove('animate-spin');
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', refreshAll);
+    document.getElementById('radarSlider').addEventListener('input', (e) => {
+      stopRadarPlay();
+      showRadarFrame(Number(e.target.value));
+    });
+
+    window.addEventListener('load', () => {
+      lucide.createIcons();
+      fetchHomeWeather();
+    });
+  </script>
+</body>
+</html>
